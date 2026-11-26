@@ -110,6 +110,8 @@ public class EventoServiceImpl implements IEventoService {
         Evento evento = eventoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + id));
 
+        validarModificacionEvento(evento, dto);
+
         Categoria categoria = categoriaRepository.findById(dto.categoriaId().intValue())
                 .orElseThrow(() -> new RuntimeException("Categoría no encontrada"));
 
@@ -134,12 +136,20 @@ public class EventoServiceImpl implements IEventoService {
         return eventoMapper.aResumenDTO(actualizado);
     }
 
+
+    //-RN-02-//
+    //-------//
+    //BORRADOR → PUBLICADO → FINALIZADO y BORRADOR | PUBLICADO → CANCELADO . Los estudiantes
+    //solo ven eventos PUBLICADO y FINALIZADO .
     @Override
     @Transactional
     public void cambiarEstado(Integer id, String nuevoEstado) {
         Evento evento = eventoRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Evento no encontrado"));
-        evento.estado = nuevoEstado;
+
+        validarTransicionEstado(evento.estado, nuevoEstado);
+
+        evento.estado = nuevoEstado.toUpperCase();
         eventoRepository.save(evento);
 
         if ("CANCELADO".equalsIgnoreCase(nuevoEstado)) {
@@ -147,13 +157,71 @@ public class EventoServiceImpl implements IEventoService {
         }
     }
 
+
+    //-RN-10-//
+    //-------//
+    //Los informes de participación solo cuentan asistencia confirmada en eventos FINALIZADO .
     @Override
     @Transactional
     public void eliminarEvento(Integer id) {
-        if (!eventoRepository.existsById(id)) {
-            throw new RuntimeException("Evento no encontrado");
+        Evento evento = eventoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Evento no encontrado"));
+
+        validarEliminacionEvento(evento);
+
+        eventoRepository.delete(evento);
+    }
+
+    private void validarModificacionEvento(Evento evento, ReqEventoDTO dto) {
+        if ("FINALIZADO".equalsIgnoreCase(evento.estado) || "CANCELADO".equalsIgnoreCase(evento.estado)) {
+            throw new RuntimeException("No se puede modificar un evento en estado " + evento.estado);
         }
-        eventoRepository.deleteById(id);
+
+        long inscritosActivos = contarInscripcionesActivas(evento.id);
+        if (inscritosActivos > 0 && dto.aforoMaximo() != null && dto.aforoMaximo() < inscritosActivos) {
+            throw new RuntimeException("No se puede reducir el aforo máximo por debajo de los inscritos actuales (" + inscritosActivos + ")");
+        }
+    }
+
+    private void validarEliminacionEvento(Evento evento) {
+        if ("FINALIZADO".equalsIgnoreCase(evento.estado) || "CANCELADO".equalsIgnoreCase(evento.estado)) {
+            throw new RuntimeException("No se puede eliminar un evento en estado " + evento.estado);
+        }
+
+        long inscritosActivos = contarInscripcionesActivas(evento.id);
+        if (inscritosActivos > 0) {
+            throw new RuntimeException("No se puede eliminar el evento porque tiene " + inscritosActivos + " inscripciones activas. Debe cancelarlo en su lugar.");
+        }
+    }
+
+    private long contarInscripcionesActivas(Integer eventoId) {
+        return inscripcionRepository.findByEvento_Id(eventoId).stream()
+                .filter(ins -> !"CANCELADA".equalsIgnoreCase(ins.estado))
+                .count();
+    }
+
+    private void validarTransicionEstado(String estadoActual, String nuevoEstado) {
+        if (nuevoEstado == null || nuevoEstado.isBlank()) {
+            throw new RuntimeException("El nuevo estado no puede estar vacío");
+        }
+
+        String actual = estadoActual != null ? estadoActual.toUpperCase() : "";
+        String destino = nuevoEstado.toUpperCase();
+
+        if (actual.equals(destino)) {
+            throw new RuntimeException("El evento ya se encuentra en estado " + actual);
+        }
+
+        boolean transicionValida = switch (actual) {
+            case "BORRADOR", "ACTIVO" -> destino.equals("PUBLICADO") || destino.equals("CANCELADO");
+            case "PUBLICADO" -> destino.equals("FINALIZADO") || destino.equals("CANCELADO");
+            case "FINALIZADO", "CANCELADO" -> false;
+            default -> false;
+        };
+
+        if (!transicionValida) {
+            throw new RuntimeException("Transición de estado no permitida: de " + actual + " a " + destino);
+        }
     }
 
     private void registrarYNotificarCambios(Evento evento, Timestamp inicioAnt, Timestamp finAnt, Lugar lugarAnt) {
