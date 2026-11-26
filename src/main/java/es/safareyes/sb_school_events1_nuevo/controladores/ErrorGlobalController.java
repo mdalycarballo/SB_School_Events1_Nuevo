@@ -1,5 +1,6 @@
 package es.safareyes.sb_school_events1_nuevo.controladores;
 
+import es.safareyes.sb_school_events1_nuevo.exception.AccesoDenegadoException;
 import es.safareyes.sb_school_events1_nuevo.exception.RecursoNoEncontradoException;
 import es.safareyes.sb_school_events1_nuevo.exception.ReglaNegocioException;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,11 @@ public class ErrorGlobalController {
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ProblemDetail noEncontrado(RecursoNoEncontradoException e) {
         return construir(HttpStatus.NOT_FOUND, "Recurso no encontrado", e.getMessage());
+    }
+
+    @ExceptionHandler(AccesoDenegadoException.class)
+    public ProblemDetail accesoDenegado(AccesoDenegadoException e) {
+        return construir(HttpStatus.FORBIDDEN, "Acceso denegado", e.getMessage());
     }
 
     @ExceptionHandler(ReglaNegocioException.class)
