@@ -1,12 +1,18 @@
 package es.safareyes.sb_school_events1_nuevo.servicios.impl;
 
+import es.safareyes.sb_school_events1_nuevo.modelos.Cambio_evento;
 import es.safareyes.sb_school_events1_nuevo.modelos.Categoria;
 import es.safareyes.sb_school_events1_nuevo.modelos.Evento;
+import es.safareyes.sb_school_events1_nuevo.modelos.Inscripcion;
 import es.safareyes.sb_school_events1_nuevo.modelos.Lugar;
+import es.safareyes.sb_school_events1_nuevo.modelos.Notificacion;
 import es.safareyes.sb_school_events1_nuevo.modelos.Usuario;
+import es.safareyes.sb_school_events1_nuevo.repositorios.ICambio_evento;
 import es.safareyes.sb_school_events1_nuevo.repositorios.ICategoria;
 import es.safareyes.sb_school_events1_nuevo.repositorios.IEvento;
+import es.safareyes.sb_school_events1_nuevo.repositorios.IInscripcion;
 import es.safareyes.sb_school_events1_nuevo.repositorios.ILugar;
+import es.safareyes.sb_school_events1_nuevo.repositorios.INotificacion;
 import es.safareyes.sb_school_events1_nuevo.repositorios.IUsuario;
 import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqEventoDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResEventoResumenDTO;
@@ -15,7 +21,10 @@ import es.safareyes.sb_school_events1_nuevo.servicios.IEventoService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class EventoServiceImpl implements IEventoService {
@@ -24,17 +33,26 @@ public class EventoServiceImpl implements IEventoService {
     private final IUsuario usuarioRepository;
     private final ICategoria categoriaRepository;
     private final ILugar lugarRepository;
+    private final ICambio_evento cambioEventoRepository;
+    private final INotificacion notificacionRepository;
+    private final IInscripcion inscripcionRepository;
     private final EventoMapper eventoMapper;
 
     public EventoServiceImpl(IEvento eventoRepository,
                              IUsuario usuarioRepository,
                              ICategoria categoriaRepository,
                              ILugar lugarRepository,
+                             ICambio_evento cambioEventoRepository,
+                             INotificacion notificacionRepository,
+                             IInscripcion inscripcionRepository,
                              EventoMapper eventoMapper) {
         this.eventoRepository = eventoRepository;
         this.usuarioRepository = usuarioRepository;
         this.categoriaRepository = categoriaRepository;
         this.lugarRepository = lugarRepository;
+        this.cambioEventoRepository = cambioEventoRepository;
+        this.notificacionRepository = notificacionRepository;
+        this.inscripcionRepository = inscripcionRepository;
         this.eventoMapper = eventoMapper;
     }
 
@@ -98,11 +116,21 @@ public class EventoServiceImpl implements IEventoService {
         Lugar lugar = lugarRepository.findById(dto.lugarId().intValue())
                 .orElseThrow(() -> new RuntimeException("Lugar no encontrado"));
 
+        Timestamp inicioAnterior = evento.fechaInicio;
+        Timestamp finAnterior = evento.fechaFin;
+        Lugar lugarAnterior = evento.lugar;
+        boolean estabaPublicado = "PUBLICADO".equalsIgnoreCase(evento.estado);
+
         eventoMapper.actualizarEntidad(evento, dto);
         evento.categoria = categoria;
         evento.lugar = lugar;
 
         Evento actualizado = eventoRepository.save(evento);
+
+        if (estabaPublicado) {
+            registrarYNotificarCambios(actualizado, inicioAnterior, finAnterior, lugarAnterior);
+        }
+
         return eventoMapper.aResumenDTO(actualizado);
     }
 
@@ -113,6 +141,10 @@ public class EventoServiceImpl implements IEventoService {
                 .orElseThrow(() -> new RuntimeException("Evento no encontrado"));
         evento.estado = nuevoEstado;
         eventoRepository.save(evento);
+
+        if ("CANCELADO".equalsIgnoreCase(nuevoEstado)) {
+            notificarInscritos(evento, "EVENTO_CANCELADO", "El evento '" + evento.titulo + "' ha sido cancelado.");
+        }
     }
 
     @Override
@@ -122,5 +154,56 @@ public class EventoServiceImpl implements IEventoService {
             throw new RuntimeException("Evento no encontrado");
         }
         eventoRepository.deleteById(id);
+    }
+
+    private void registrarYNotificarCambios(Evento evento, Timestamp inicioAnt, Timestamp finAnt, Lugar lugarAnt) {
+        boolean huboCambiosCriticos = false;
+
+        if (!Objects.equals(inicioAnt, evento.fechaInicio)) {
+            guardarHistorialCambio(evento, "fecha_inicio", String.valueOf(inicioAnt), String.valueOf(evento.fechaInicio));
+            huboCambiosCriticos = true;
+        }
+        if (!Objects.equals(finAnt, evento.fechaFin)) {
+            guardarHistorialCambio(evento, "fecha_fin", String.valueOf(finAnt), String.valueOf(evento.fechaFin));
+            huboCambiosCriticos = true;
+        }
+        if (lugarAnt != null && evento.lugar != null && !Objects.equals(lugarAnt.id, evento.lugar.id)) {
+            guardarHistorialCambio(evento, "lugar", lugarAnt.nombre, evento.lugar.nombre);
+            huboCambiosCriticos = true;
+        }
+
+        if (huboCambiosCriticos) {
+            notificarInscritos(evento, "CAMBIO_EVENTO", "Se han modificado la fecha o el lugar del evento '" + evento.titulo + "'.");
+        }
+    }
+
+    //-RN-06-//
+    //-------//
+    //Cambiar inicio, fin o lugar de un evento publicado guarda el cambio en un historial
+    // (campo, valor anterior, valor nuevo, fecha, autor) y notifica a todos los inscritos.
+    // Cancelar también notifica.
+    private void guardarHistorialCambio(Evento evento, String campo, String valorAnterior, String valorNuevo) {
+        Cambio_evento cambio = new Cambio_evento();
+        cambio.evento = evento;
+        String nombreAutor = evento.creador != null ? evento.creador.nombre : "Sistema";
+        cambio.cambios = "Campo: " + campo + " | Anterior: " + valorAnterior + " | Nuevo: " + valorNuevo + " | Autor: " + nombreAutor;
+        cambio.fecha = Timestamp.valueOf(LocalDateTime.now());
+        cambioEventoRepository.save(cambio);
+    }
+
+    private void notificarInscritos(Evento evento, String tipo, String mensaje) {
+        List<Inscripcion> inscripciones = inscripcionRepository.findByEvento_Id(evento.id);
+        for (Inscripcion ins : inscripciones) {
+            if (!"CANCELADA".equalsIgnoreCase(ins.estado)) {
+                Notificacion notif = new Notificacion();
+                notif.usuario = ins.usuario;
+                notif.evento = evento;
+                notif.tipo = tipo;
+                notif.mensaje = mensaje;
+                notif.leida = false;
+                notif.fecha = Timestamp.valueOf(LocalDateTime.now());
+                notificacionRepository.save(notif);
+            }
+        }
     }
 }
