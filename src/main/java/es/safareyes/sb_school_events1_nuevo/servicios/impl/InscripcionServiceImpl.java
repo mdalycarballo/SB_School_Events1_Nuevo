@@ -2,9 +2,11 @@ package es.safareyes.sb_school_events1_nuevo.servicios.impl;
 
 import es.safareyes.sb_school_events1_nuevo.modelos.Evento;
 import es.safareyes.sb_school_events1_nuevo.modelos.Inscripcion;
+import es.safareyes.sb_school_events1_nuevo.modelos.Notificacion;
 import es.safareyes.sb_school_events1_nuevo.modelos.Usuario;
 import es.safareyes.sb_school_events1_nuevo.repositorios.IEvento;
 import es.safareyes.sb_school_events1_nuevo.repositorios.IInscripcion;
+import es.safareyes.sb_school_events1_nuevo.repositorios.INotificacion;
 import es.safareyes.sb_school_events1_nuevo.repositorios.IUsuario;
 import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqInscripcionDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResInscripcionDTO;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,15 +27,18 @@ public class InscripcionServiceImpl implements IInscripcionService {
     private final IInscripcion inscripcionRepository;
     private final IEvento eventoRepository;
     private final IUsuario usuarioRepository;
+    private final INotificacion notificacionRepository;
     private final InscripcionMapper inscripcionMapper;
 
     public InscripcionServiceImpl(IInscripcion inscripcionRepository,
                                   IEvento eventoRepository,
                                   IUsuario usuarioRepository,
+                                  INotificacion notificacionRepository,
                                   InscripcionMapper inscripcionMapper) {
         this.inscripcionRepository = inscripcionRepository;
         this.eventoRepository = eventoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.notificacionRepository = notificacionRepository;
         this.inscripcionMapper = inscripcionMapper;
     }
 
@@ -104,20 +110,6 @@ public class InscripcionServiceImpl implements IInscripcionService {
         return inscripcionMapper.aResponse(inscripcionRepository.save(inscripcion));
     }
 
-    @Override
-    @Transactional
-    public void cancelarInscripcion(Integer id, Integer usuarioId) {
-        Inscripcion inscripcion = inscripcionRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Inscripción no encontrada"));
-
-        if (!inscripcion.usuario.id.equals(usuarioId)) {
-            throw new RuntimeException("No tienes permisos para cancelar esta inscripción");
-        }
-
-        inscripcion.estado = "CANCELADA";
-        inscripcionRepository.save(inscripcion);
-    }
-
     //-RN-03-//
     //-------//
     //Si un evento tiene cursos asignados, solo se inscriben estudiantes de
@@ -147,5 +139,63 @@ public class InscripcionServiceImpl implements IInscripcionService {
             }
         }
         return "CONFIRMADA";
+    }
+
+
+    @Override
+    @Transactional
+    public void cancelarInscripcion(Integer id, Integer usuarioId) {
+        Inscripcion inscripcion = inscripcionRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Inscripción no encontrada"));
+
+        if (!inscripcion.usuario.id.equals(usuarioId)) {
+            throw new RuntimeException("No tienes permisos para cancelar esta inscripción");
+        }
+
+        if ("CANCELADA".equalsIgnoreCase(inscripcion.estado)) {
+            throw new RuntimeException("La inscripción ya se encuentra cancelada");
+        }
+
+        Evento evento = inscripcion.evento;
+        if (evento != null && ("FINALIZADO".equalsIgnoreCase(evento.estado) || "CANCELADO".equalsIgnoreCase(evento.estado))) {
+            throw new RuntimeException("No se puede cancelar la inscripción de un evento " + evento.estado);
+        }
+
+        boolean ocupabaPlaza = "CONFIRMADA".equalsIgnoreCase(inscripcion.estado)
+                && "ASISTIRE".equalsIgnoreCase(inscripcion.tipo);
+
+        inscripcion.estado = "CANCELADA";
+        inscripcionRepository.save(inscripcion);
+
+        if (ocupabaPlaza && evento != null) {
+            promocionarSiguienteEnEspera(evento);
+        }
+    }
+
+
+    //-RN-05-//
+    //-------//
+    //«Asistiré» ocupa plaza. Si el aforo está completo, la inscripción queda EN_ESPERA con su posición.
+    // Al borrarse alguien con plaza, promociona automáticamente el primero de la lista y se le notifica.
+    private void promocionarSiguienteEnEspera(Evento evento) {
+        List<Inscripcion> inscripcionesEvento = inscripcionRepository.findByEvento_Id(evento.id);
+        Optional<Inscripcion> siguienteEnEspera = inscripcionesEvento.stream()
+                .filter(ins -> "EN_ESPERA".equalsIgnoreCase(ins.estado) && "ASISTIRE".equalsIgnoreCase(ins.tipo))
+                .min(Comparator.comparing(ins -> ins.fechaInscripcion != null ? ins.fechaInscripcion : new Timestamp(0)));
+
+        if (siguienteEnEspera.isPresent()) {
+            Inscripcion promovida = siguienteEnEspera.get();
+            promovida.estado = "CONFIRMADA";
+            inscripcionRepository.save(promovida);
+
+            Notificacion notif = new Notificacion();
+            notif.usuario = promovida.usuario;
+            notif.evento = evento;
+            notif.tipo = "PLAZA_CONFIRMADA";
+            notif.mensaje = "Se ha liberado una plaza y tu inscripción para el evento '" + evento.titulo + "' ha sido confirmada.";
+            notif.leida = false;
+            notif.fecha = Timestamp.valueOf(LocalDateTime.now());
+            notificacionRepository.save(notif);
+        }
     }
 }
