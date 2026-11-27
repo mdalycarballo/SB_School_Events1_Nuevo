@@ -157,6 +157,29 @@ public class EventoServiceImpl implements IEventoService {
         }
     }
 
+    private void validarTransicionEstado(String estadoActual, String nuevoEstado) {
+        if (nuevoEstado == null || nuevoEstado.isBlank()) {
+            throw new RuntimeException("El nuevo estado no puede estar vacío");
+        }
+
+        String actual = estadoActual != null ? estadoActual.toUpperCase() : "";
+        String destino = nuevoEstado.toUpperCase();
+
+        if (actual.equals(destino)) {
+            throw new RuntimeException("El evento ya se encuentra en estado " + actual);
+        }
+
+        boolean transicionValida = switch (actual) {
+            case "BORRADOR" -> destino.equals("PUBLICADO") || destino.equals("CANCELADO");
+            case "PUBLICADO" -> destino.equals("FINALIZADO") || destino.equals("CANCELADO");
+            case "FINALIZADO", "CANCELADO" -> false;
+            default -> false;
+        };
+
+        if (!transicionValida) {
+            throw new RuntimeException("Transición de estado no permitida: de " + actual + " a " + destino);
+        }
+    }
 
     //-RN-10-//
     //-------//
@@ -200,29 +223,7 @@ public class EventoServiceImpl implements IEventoService {
                 .count();
     }
 
-    private void validarTransicionEstado(String estadoActual, String nuevoEstado) {
-        if (nuevoEstado == null || nuevoEstado.isBlank()) {
-            throw new RuntimeException("El nuevo estado no puede estar vacío");
-        }
 
-        String actual = estadoActual != null ? estadoActual.toUpperCase() : "";
-        String destino = nuevoEstado.toUpperCase();
-
-        if (actual.equals(destino)) {
-            throw new RuntimeException("El evento ya se encuentra en estado " + actual);
-        }
-
-        boolean transicionValida = switch (actual) {
-            case "BORRADOR", "ACTIVO" -> destino.equals("PUBLICADO") || destino.equals("CANCELADO");
-            case "PUBLICADO" -> destino.equals("FINALIZADO") || destino.equals("CANCELADO");
-            case "FINALIZADO", "CANCELADO" -> false;
-            default -> false;
-        };
-
-        if (!transicionValida) {
-            throw new RuntimeException("Transición de estado no permitida: de " + actual + " a " + destino);
-        }
-    }
 
     private void registrarYNotificarCambios(Evento evento, Timestamp inicioAnt, Timestamp finAnt, Lugar lugarAnt) {
         boolean huboCambiosCriticos = false;

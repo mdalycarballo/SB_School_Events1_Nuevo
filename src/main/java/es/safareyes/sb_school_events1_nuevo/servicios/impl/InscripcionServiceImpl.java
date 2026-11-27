@@ -134,4 +134,18 @@ public class InscripcionServiceImpl implements IInscripcionService {
             throw new RuntimeException("El usuario ya tiene una inscripción activa en este evento");
         }
     }
+
+    //-RN-04-//
+    //-------//
+    //No hay inscripciones en eventos cancelados, finalizados o pasada la fecha límite:
+    //422. Una inscripción por persona y evento; cambiar de «me interesa» a «asistiré» actualiza la existente
+    private String determinarEstadoInscripcion(String tipo, Evento evento){
+        if("ASISTIRE".equalsIgnoreCase(tipo) && evento.aforoMaximo != null){
+            long confirmados = inscripcionRepository.countByEvento_IdAndEstado(evento.id , "CONFIRMADA");
+            if(confirmados >= evento.aforoMaximo){
+                return "EN_ESPERA";
+            }
+        }
+        return "CONFIRMADA";
+    }
 }
