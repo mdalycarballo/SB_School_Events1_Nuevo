@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class InscripcionServiceImpl implements IInscripcionService {
@@ -115,5 +116,22 @@ public class InscripcionServiceImpl implements IInscripcionService {
 
         inscripcion.estado = "CANCELADA";
         inscripcionRepository.save(inscripcion);
+    }
+
+    //-RN-03-//
+    //-------//
+    //Si un evento tiene cursos asignados, solo se inscriben estudiantes de
+    // esos cursos: 403. Sin cursos, está abierto a todo el centro.
+    private void validarRequisitosInscripcion(Integer usuarioId, Evento evento){
+        if(!"PUBLICADO".equalsIgnoreCase(evento.estado)){
+            throw new RuntimeException("No puedes incribirte a un evento que no este publicado");
+        }
+        if(evento.fechaInicio != null && !LocalDateTime.now().isBefore(evento.fechaInicio.toLocalDateTime())){
+            throw new RuntimeException("No puedes inscribiirte porque el evento ha terminado o ya ha comenzado");
+        }
+        Optional<Inscripcion> existente = inscripcionRepository.findByUsuario_IdAndEvento_Id(usuarioId, evento.id);
+        if (existente.isPresent() && !"CANCELADA".equalsIgnoreCase(existente.get().estado)) {
+            throw new RuntimeException("El usuario ya tiene una inscripción activa en este evento");
+        }
     }
 }

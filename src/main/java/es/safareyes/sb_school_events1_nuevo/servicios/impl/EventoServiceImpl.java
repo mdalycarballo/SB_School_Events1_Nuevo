@@ -259,6 +259,39 @@ public class EventoServiceImpl implements IEventoService {
         cambioEventoRepository.save(cambio);
     }
 
+    //-RN-01-//
+    //-------//
+    //Fin posterior al inicio; fecha límite de inscripción anterior o igual al inicio;
+    // el aforo del evento no supera el del lugar.
+    // No puede haber dos eventos no cancelados que se solapen en el mismo lugar: 409
+    private void ValidarDatosEvento(ReqEventoDTO dto, Lugar lugar, Integer eventoIdExcluir){
+        if(dto.inicio() == null || dto.fin() == null){
+            throw new RuntimeException("Las fechas son obligatoraias");
+        }
+        if(dto.fin().isAfter(dto.inicio())){
+            throw new RuntimeException("La fecha de inicio no puede estar despues de la fecha final");
+        }
+        if(dto.aforoMaximo() == null || dto.aforoMaximo() <= 0){
+            throw new RuntimeException("el aforo maximo no puede ser 0");
+        }
+        List<Evento> eventosEnLugar = eventoRepository.findByLugar_Id(lugar.id);
+        for (Evento existente : eventosEnLugar) {
+            if (eventoIdExcluir != null && Objects.equals(existente.id, eventoIdExcluir)) {
+                continue;
+            }
+            if ("CANCELADO".equalsIgnoreCase(existente.estado)) {
+                continue;
+            }
+            if (existente.fechaInicio != null && existente.fechaFin != null) {
+                boolean haySolapamiento = dto.inicio().isBefore(existente.fechaFin.toLocalDateTime())
+                        && dto.fin().isAfter(existente.fechaInicio.toLocalDateTime());
+                if (haySolapamiento) {
+                    throw new RuntimeException("El lugar '" + lugar.nombre + "' ya está ocupado en esa franja horaria por el evento '" + existente.titulo + "'");
+                }
+            }
+        }
+    }
+
     private void notificarInscritos(Evento evento, String tipo, String mensaje) {
         List<Inscripcion> inscripciones = inscripcionRepository.findByEvento_Id(evento.id);
         for (Inscripcion ins : inscripciones) {
