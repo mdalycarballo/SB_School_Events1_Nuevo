@@ -94,11 +94,13 @@ public class EventoServiceImpl implements IEventoService {
         Lugar lugar = lugarRepository.findById(dto.lugarId().intValue())
                 .orElseThrow(() -> new RuntimeException("Lugar no encontrado"));
 
+        ValidarDatosEvento(dto, lugar, null);
+
         Evento evento = eventoMapper.aEntidad(dto);
         evento.creador = creador;
         evento.categoria = categoria;
         evento.lugar = lugar;
-        evento.estado = "ACTIVO";
+        evento.estado = "BORRADOR";
 
         Evento guardado = eventoRepository.save(evento);
         return eventoMapper.aResumenDTO(guardado);
@@ -117,6 +119,8 @@ public class EventoServiceImpl implements IEventoService {
 
         Lugar lugar = lugarRepository.findById(dto.lugarId().intValue())
                 .orElseThrow(() -> new RuntimeException("Lugar no encontrado"));
+
+        ValidarDatosEvento(dto, lugar, evento.id);
 
         Timestamp inicioAnterior = evento.fechaInicio;
         Timestamp finAnterior = evento.fechaFin;
@@ -269,7 +273,7 @@ public class EventoServiceImpl implements IEventoService {
         if(dto.inicio() == null || dto.fin() == null){
             throw new RuntimeException("Las fechas son obligatoraias");
         }
-        if(dto.fin().isAfter(dto.inicio())){
+        if(!dto.fin().isAfter(dto.inicio())){
             throw new RuntimeException("La fecha de inicio no puede estar despues de la fecha final");
         }
         if(dto.aforoMaximo() == null || dto.aforoMaximo() <= 0){
