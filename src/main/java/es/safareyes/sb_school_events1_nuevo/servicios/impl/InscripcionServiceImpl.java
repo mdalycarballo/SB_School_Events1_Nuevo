@@ -12,10 +12,12 @@ import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqInscripcionDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResInscripcionDTO;
 import es.safareyes.sb_school_events1_nuevo.mappers.InscripcionMapper;
 import es.safareyes.sb_school_events1_nuevo.servicios.IInscripcionService;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -100,12 +102,110 @@ public class InscripcionServiceImpl implements IInscripcionService {
         inscripcion.estado = nuevoEstado;
         return inscripcionMapper.aResponse(inscripcionRepository.save(inscripcion));
     }
+    //-RN-07-//
+    //-------//
+    //Recordatorios a quienes tienen plaza: 24 horas y 1 hora antes del inicio, cada uno una sola vez.
+    @Scheduled(fixedRate = 60000)
+    @Transactional
+    public void enviarRecordatoriosEventos() {
+        LocalDateTime ahora = LocalDateTime.now();
+        List<Evento> eventos = eventoRepository.findAll();
 
+        for (Evento evento : eventos) {
+            if (!"PUBLICADO".equalsIgnoreCase(evento.estado) || evento.fechaInicio == null) {
+                continue;
+            }
+
+            LocalDateTime inicio = evento.fechaInicio.toLocalDateTime();
+            if (!ahora.isBefore(inicio)) {
+                continue;
+            }
+
+            long minutosRestantes = Duration.between(ahora, inicio).toMinutes();
+
+            if (minutosRestantes <= 1440 && minutosRestantes > 60) {
+                procesarRecordatorioUnico(
+                        evento,
+                        "RECORDATORIO_24H",
+                        "Recordatorio: faltan menos de 24 horas para el evento '" + evento.titulo + "'."
+                );
+            } else if (minutosRestantes <= 60 && minutosRestantes > 0) {
+                procesarRecordatorioUnico(
+                        evento,
+                        "RECORDATORIO_1H",
+                        "Recordatorio: falta menos de 1 hora para el inicio del evento '" + evento.titulo + "'."
+                );
+            }
+        }
+    }
+
+    private void procesarRecordatorioUnico(Evento evento, String tipoRecordatorio, String mensaje) {
+        List<Inscripcion> inscritos = inscripcionRepository.findByEvento_Id(evento.id);
+        List<Notificacion> notificacionesEvento = notificacionRepository.findByEvento_Id(evento.id);
+
+        for (Inscripcion ins : inscritos) {
+            boolean tienePlaza = "CONFIRMADA".equalsIgnoreCase(ins.estado)
+                    && "ASISTIRE".equalsIgnoreCase(ins.tipo);
+
+            if (!tienePlaza || ins.usuario == null) {
+                continue;
+            }
+
+            boolean yaEnviado = notificacionesEvento.stream().anyMatch(n ->
+                    n.usuario != null
+                            && n.usuario.id.equals(ins.usuario.id)
+                            && tipoRecordatorio.equalsIgnoreCase(n.tipo)
+            );
+
+            if (!yaEnviado) {
+                Notificacion notif = new Notificacion();
+                notif.usuario = ins.usuario;
+                notif.evento = evento;
+                notif.tipo = tipoRecordatorio;
+                notif.mensaje = mensaje;
+                notif.leida = false;
+                notif.fecha = Timestamp.valueOf(LocalDateTime.now());
+                notificacionRepository.save(notif);
+            }
+        }
+    }
+
+    //-RN-08-//
+    //-------//
+    //Solo el organizador del evento o un administrador pasa lista, y solo de inscripciones con plaza.
     @Override
     @Transactional
-    public ResInscripcionDTO registrarAsistencia(Integer id, Boolean asistio) {
+    public ResInscripcionDTO registrarAsistencia(Integer id, Boolean asistio, Integer usuarioId) {
         Inscripcion inscripcion = inscripcionRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Inscripción no encontrada"));
+
+        Usuario solicitante = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+
+        Evento evento = inscripcion.evento;
+        if (evento == null) {
+            throw new RuntimeException("La inscripción no tiene un evento asociado");
+        }
+
+        boolean esAdmin = "ADMIN".equalsIgnoreCase(solicitante.tipo)
+                || "ADMINISTRADOR".equalsIgnoreCase(solicitante.tipo);
+        boolean esOrganizador = evento.creador != null && evento.creador.id.equals(solicitante.id);
+
+        if (!esAdmin && !esOrganizador) {
+            throw new RuntimeException("Solo el organizador del evento o un administrador puede pasar lista");
+        }
+
+        if ("BORRADOR".equalsIgnoreCase(evento.estado) || "CANCELADO".equalsIgnoreCase(evento.estado)) {
+            throw new RuntimeException("No se puede registrar asistencia en un evento en estado " + evento.estado);
+        }
+
+        boolean tienePlaza = "CONFIRMADA".equalsIgnoreCase(inscripcion.estado)
+                && "ASISTIRE".equalsIgnoreCase(inscripcion.tipo);
+
+        if (!tienePlaza) {
+            throw new RuntimeException("Solo se puede pasar lista de inscripciones con plaza confirmada");
+        }
+
         inscripcion.asistio = asistio;
         return inscripcionMapper.aResponse(inscripcionRepository.save(inscripcion));
     }

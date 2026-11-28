@@ -45,8 +45,9 @@ public class InscripcionController {
 
     @PatchMapping("/{id}/asistencia")
     public ResponseEntity<ResInscripcionDTO> registrarAsistencia(@PathVariable Integer id,
-                                                                 @RequestParam Boolean asistio) {
-        return ResponseEntity.ok(inscripcionService.registrarAsistencia(id, asistio));
+                                                                 @RequestParam Boolean asistio,
+                                                                 @RequestParam Integer usuarioId) {
+        return ResponseEntity.ok(inscripcionService.registrarAsistencia(id, asistio, usuarioId));
     }
 
     @DeleteMapping("/{id}")

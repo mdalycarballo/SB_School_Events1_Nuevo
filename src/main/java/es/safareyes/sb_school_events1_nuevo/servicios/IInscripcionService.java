@@ -10,6 +10,6 @@ public interface IInscripcionService {
     List<ResInscripcionDTO> obtenerPorUsuario(Integer usuarioId);
     List<ResInscripcionDTO> obtenerPorEvento(Integer eventoId);
     ResInscripcionDTO cambiarEstado(Integer id, String nuevoEstado);
-    ResInscripcionDTO registrarAsistencia(Integer id, Boolean asistio);
+    ResInscripcionDTO registrarAsistencia(Integer id, Boolean asistio, Integer usuarioId);
     void cancelarInscripcion(Integer id, Integer usuarioId);
 }
