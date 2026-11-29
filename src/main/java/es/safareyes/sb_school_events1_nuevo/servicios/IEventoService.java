@@ -13,4 +13,5 @@ public interface IEventoService {
     ResEventoResumenDTO actualizarEvento(Integer id, ReqEventoDTO dto);
     void cambiarEstado(Integer id, String nuevoEstado);
     void eliminarEvento(Integer id);
+    java.util.Map<String, Object> obtenerInformeParticipacion(Integer eventoId);
 }

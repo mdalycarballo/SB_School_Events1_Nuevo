@@ -199,6 +199,37 @@ public class EventoServiceImpl implements IEventoService {
         eventoRepository.delete(evento);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> obtenerInformeParticipacion(Integer eventoId) {
+        Evento evento = eventoRepository.findById(eventoId)
+                .orElseThrow(() -> new RuntimeException("Evento no encontrado con ID: " + eventoId));
+
+        if (!"FINALIZADO".equalsIgnoreCase(evento.estado)) {
+            throw new RuntimeException("Los informes de participación solo se generan para eventos FINALIZADO");
+        }
+
+        List<Inscripcion> inscripciones = inscripcionRepository.findByEvento_Id(eventoId);
+
+        long totalInscritos = inscripciones.stream()
+                .filter(i -> !"CANCELADA".equalsIgnoreCase(i.estado))
+                .count();
+
+        long asistenciaConfirmada = inscripciones.stream()
+                .filter(i -> "ASISTIRE".equalsIgnoreCase(i.tipo)
+                        && "CONFIRMADA".equalsIgnoreCase(i.estado)
+                        && Boolean.TRUE.equals(i.asistio))
+                .count();
+
+        java.util.Map<String, Object> informe = new java.util.LinkedHashMap<>();
+        informe.put("eventoId", evento.id);
+        informe.put("titulo", evento.titulo);
+        informe.put("estado", evento.estado);
+        informe.put("totalInscritos", totalInscritos);
+        informe.put("asistenciaConfirmada", asistenciaConfirmada);
+        return informe;
+    }
+
     private void validarModificacionEvento(Evento evento, ReqEventoDTO dto) {
         if ("FINALIZADO".equalsIgnoreCase(evento.estado) || "CANCELADO".equalsIgnoreCase(evento.estado)) {
             throw new RuntimeException("No se puede modificar un evento en estado " + evento.estado);

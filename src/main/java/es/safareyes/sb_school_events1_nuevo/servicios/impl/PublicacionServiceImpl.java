@@ -90,7 +90,14 @@ public class PublicacionServiceImpl implements IPublicacionService {
             throw new ReglaNegocioException("Solo se pueden publicar resultados en eventos FINALIZADO");
         }
 
-        boolean esOrganizador = evento.creador != null && evento.creador.id.equals(usuarioId);
+        boolean esOrganizador = false;
+        if (evento.creador != null) {
+            Integer creadorId = (evento.creador instanceof org.hibernate.proxy.HibernateProxy proxy)
+                    ? (Integer) proxy.getHibernateLazyInitializer().getIdentifier()
+                    : evento.creador.id;
+            esOrganizador = java.util.Objects.equals(creadorId, usuarioId);
+        }
+
         boolean esAsistenteConfirmado = inscripcionRepository.findByUsuario_IdAndEvento_Id(usuarioId, eventoId)
                 .map(i -> Boolean.TRUE.equals(i.asistio))
                 .orElse(false);

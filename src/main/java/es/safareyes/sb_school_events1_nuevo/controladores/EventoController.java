@@ -61,6 +61,11 @@ public class EventoController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/informe")
+    public ResponseEntity<java.util.Map<String, Object>> obtenerInformeParticipacion(@PathVariable Integer id) {
+        return ResponseEntity.ok(eventoService.obtenerInformeParticipacion(id));
+    }
+
     @GetMapping("/test")
     public String pruebaConexion() {
         return "OK - El controlador funciona correctamente";

@@ -1,13 +1,7 @@
 package es.safareyes.sb_school_events1_nuevo.servicios.impl;
 
-import es.safareyes.sb_school_events1_nuevo.modelos.Evento;
-import es.safareyes.sb_school_events1_nuevo.modelos.Inscripcion;
-import es.safareyes.sb_school_events1_nuevo.modelos.Notificacion;
-import es.safareyes.sb_school_events1_nuevo.modelos.Usuario;
-import es.safareyes.sb_school_events1_nuevo.repositorios.IEvento;
-import es.safareyes.sb_school_events1_nuevo.repositorios.IInscripcion;
-import es.safareyes.sb_school_events1_nuevo.repositorios.INotificacion;
-import es.safareyes.sb_school_events1_nuevo.repositorios.IUsuario;
+import es.safareyes.sb_school_events1_nuevo.modelos.*;
+import es.safareyes.sb_school_events1_nuevo.repositorios.*;
 import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqInscripcionDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResInscripcionDTO;
 import es.safareyes.sb_school_events1_nuevo.mappers.InscripcionMapper;
@@ -31,17 +25,20 @@ public class InscripcionServiceImpl implements IInscripcionService {
     private final IUsuario usuarioRepository;
     private final INotificacion notificacionRepository;
     private final InscripcionMapper inscripcionMapper;
+    private final IEvento_curso eventoCursoRepository;
 
     public InscripcionServiceImpl(IInscripcion inscripcionRepository,
                                   IEvento eventoRepository,
                                   IUsuario usuarioRepository,
                                   INotificacion notificacionRepository,
-                                  InscripcionMapper inscripcionMapper) {
+                                  InscripcionMapper inscripcionMapper,
+                                  IEvento_curso eventoCursoRepository) {
         this.inscripcionRepository = inscripcionRepository;
         this.eventoRepository = eventoRepository;
         this.usuarioRepository = usuarioRepository;
         this.notificacionRepository = notificacionRepository;
         this.inscripcionMapper = inscripcionMapper;
+        this.eventoCursoRepository = eventoCursoRepository;
     }
 
     @Override
@@ -55,29 +52,30 @@ public class InscripcionServiceImpl implements IInscripcionService {
         Evento evento = eventoRepository.findById(eventoId)
                 .orElseThrow(() -> new RuntimeException("Evento no encontrado"));
 
-        // Validar si ya está inscrito
-        if (inscripcionRepository.findByUsuario_IdAndEvento_Id(usuarioId, eventoId).isPresent()) {
-            throw new RuntimeException("El usuario ya está inscrito en este evento");
-        }
+        validarRequisitosInscripcion(usuario, evento);
 
-        // Validar aforo máximo solo si el tipo es ASISTIRE
-        if ("ASISTIRE".equalsIgnoreCase(dto.tipo()) && evento.aforoMaximo != null) {
-            long confirmados = inscripcionRepository.countByEvento_IdAndEstado(eventoId, "CONFIRMADA");
-            if (confirmados >= evento.aforoMaximo) {
-                throw new RuntimeException("El aforo máximo para este evento ha sido alcanzado");
-            }
-        }
+        Optional<Inscripcion> previa = inscripcionRepository.findByUsuario_IdAndEvento_Id(usuarioId, eventoId);
+        Inscripcion inscripcion = previa.orElseGet(Inscripcion::new);
 
-        Inscripcion inscripcion = new Inscripcion();
         inscripcion.usuario = usuario;
         inscripcion.evento = evento;
         inscripcion.tipo = dto.tipo();
-        inscripcion.estado = "CONFIRMADA";
+        inscripcion.estado = determinarEstadoInscripcion(dto.tipo(), evento);
         inscripcion.asistio = false;
         inscripcion.fechaInscripcion = Timestamp.valueOf(LocalDateTime.now());
 
         Inscripcion guardada = inscripcionRepository.save(inscripcion);
         return inscripcionMapper.aResponse(guardada);
+    }
+
+    private String determinarEstadoInscripcion(String tipo, Evento evento) {
+        if ("ASISTIRE".equalsIgnoreCase(tipo) && evento.aforoMaximo != null) {
+            long confirmados = inscripcionRepository.countByEvento_IdAndEstado(evento.id, "CONFIRMADA");
+            if (confirmados >= evento.aforoMaximo) {
+                return "EN_ESPERA";
+            }
+        }
+        return "CONFIRMADA";
     }
 
     @Override
@@ -189,7 +187,7 @@ public class InscripcionServiceImpl implements IInscripcionService {
 
         boolean esAdmin = "ADMIN".equalsIgnoreCase(solicitante.tipo)
                 || "ADMINISTRADOR".equalsIgnoreCase(solicitante.tipo);
-        boolean esOrganizador = evento.creador != null && evento.creador.id.equals(solicitante.id);
+        boolean esOrganizador = evento.creador != null && java.util.Objects.equals(evento.creador.id, solicitante.id);
 
         if (!esAdmin && !esOrganizador) {
             throw new RuntimeException("Solo el organizador del evento o un administrador puede pasar lista");
@@ -210,35 +208,37 @@ public class InscripcionServiceImpl implements IInscripcionService {
         return inscripcionMapper.aResponse(inscripcionRepository.save(inscripcion));
     }
 
-    //-RN-03-//
-    //-------//
-    //Si un evento tiene cursos asignados, solo se inscriben estudiantes de
-    // esos cursos: 403. Sin cursos, está abierto a todo el centro.
-    private void validarRequisitosInscripcion(Integer usuarioId, Evento evento){
-        if(!"PUBLICADO".equalsIgnoreCase(evento.estado)){
-            throw new RuntimeException("No puedes incribirte a un evento que no este publicado");
+    private void validarRequisitosInscripcion(Usuario usuario, Evento evento) {
+        if (!"PUBLICADO".equalsIgnoreCase(evento.estado)) {
+            throw new RuntimeException("No puedes inscribirte a un evento que no esté publicado");
         }
-        if(evento.fechaInicio != null && !LocalDateTime.now().isBefore(evento.fechaInicio.toLocalDateTime())){
-            throw new RuntimeException("No puedes inscribiirte porque el evento ha terminado o ya ha comenzado");
+        if (evento.fechaInicio != null && !LocalDateTime.now().isBefore(evento.fechaInicio.toLocalDateTime())) {
+            throw new RuntimeException("No puedes inscribirte porque el evento ha terminado o ya ha comenzado");
         }
-        Optional<Inscripcion> existente = inscripcionRepository.findByUsuario_IdAndEvento_Id(usuarioId, evento.id);
-        if (existente.isPresent() && !"CANCELADA".equalsIgnoreCase(existente.get().estado)) {
-            throw new RuntimeException("El usuario ya tiene una inscripción activa en este evento");
-        }
-    }
 
-    //-RN-04-//
-    //-------//
-    //No hay inscripciones en eventos cancelados, finalizados o pasada la fecha límite:
-    //422. Una inscripción por persona y evento; cambiar de «me interesa» a «asistiré» actualiza la existente
-    private String determinarEstadoInscripcion(String tipo, Evento evento){
-        if("ASISTIRE".equalsIgnoreCase(tipo) && evento.aforoMaximo != null){
-            long confirmados = inscripcionRepository.countByEvento_IdAndEstado(evento.id , "CONFIRMADA");
-            if(confirmados >= evento.aforoMaximo){
-                return "EN_ESPERA";
+        //-RN-03-//
+        //-------//
+        //Si un evento tiene cursos asignados, solo se inscriben estudiantes de
+        // esos cursos: 403. Sin cursos, está abierto a todo el centro.
+        List<Evento_curso> cursosEvento = eventoCursoRepository.findByEvento_Id(evento.id);
+        if (!cursosEvento.isEmpty()) {
+            boolean perteneceAlCurso = usuario.curso != null && cursosEvento.stream()
+                    .anyMatch(ec -> ec.curso != null && ec.curso.id.equals(usuario.curso.id));
+            if (!perteneceAlCurso) {
+                throw new RuntimeException("No puedes inscribirte: este evento está restringido a otros cursos");
             }
         }
-        return "CONFIRMADA";
+
+        //-RN-04-//
+        //-------//
+        //No hay inscripciones en eventos cancelados, finalizados o pasada la fecha límite:
+        //422. Una inscripción por persona y evento; cambiar de «me interesa» a «asistiré» actualiza la existente
+        Optional<Inscripcion> existente = inscripcionRepository.findByUsuario_IdAndEvento_Id(usuario.id, evento.id);
+        if (existente.isPresent() && !"CANCELADA".equalsIgnoreCase(existente.get().estado)) {
+            if ("ASISTIRE".equalsIgnoreCase(existente.get().tipo)) {
+                throw new RuntimeException("El usuario ya tiene una inscripción activa en este evento");
+            }
+        }
     }
 
 
