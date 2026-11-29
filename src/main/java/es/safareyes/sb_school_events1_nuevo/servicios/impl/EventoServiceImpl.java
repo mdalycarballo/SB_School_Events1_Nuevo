@@ -185,9 +185,7 @@ public class EventoServiceImpl implements IEventoService {
         }
     }
 
-    //-RN-10-//
-    //-------//
-    //Los informes de participación solo cuentan asistencia confirmada en eventos FINALIZADO .
+
     @Override
     @Transactional
     public void eliminarEvento(Integer id) {
@@ -199,6 +197,9 @@ public class EventoServiceImpl implements IEventoService {
         eventoRepository.delete(evento);
     }
 
+    //-RN-10-//
+    //-------//
+    //Los informes de participación solo cuentan asistencia confirmada en eventos FINALIZADO .
     @Override
     @Transactional(readOnly = true)
     public java.util.Map<String, Object> obtenerInformeParticipacion(Integer eventoId) {
