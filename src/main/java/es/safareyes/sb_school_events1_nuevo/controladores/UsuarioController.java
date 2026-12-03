@@ -1,9 +1,11 @@
 package es.safareyes.sb_school_events1_nuevo.controladores;
 
+import es.safareyes.sb_school_events1_nuevo.dtos.UsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqUsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResUsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.servicios.IUsuarioService;
 import jakarta.validation.Valid;
+import lombok.AllArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -53,5 +55,25 @@ public class UsuarioController {
     public ResponseEntity<Void> eliminarUsuario(@PathVariable Integer id) {
         usuarioService.eliminarUsuario(id);
         return ResponseEntity.noContent().build();
+    }
+
+
+
+
+
+
+    @RestController
+    @RequestMapping
+    @AllArgsConstructor
+    private UsuarioAplicacionService service;
+
+    @PostMapping("/registro")
+    public void registrarUsuario(UsuarioDTO dto){
+        service.registrarUsuario(dto);
+    }
+
+    @PostMapping("/login")
+    public TokenDTO login(LoginDTO dto){
+
     }
 }

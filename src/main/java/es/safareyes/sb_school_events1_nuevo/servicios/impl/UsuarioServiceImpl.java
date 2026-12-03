@@ -1,5 +1,9 @@
 package es.safareyes.sb_school_events1_nuevo.servicios.impl;
 
+import es.safareyes.sb_school_events1_nuevo.dtos.LoginDTO;
+import es.safareyes.sb_school_events1_nuevo.dtos.TokenDTO;
+import es.safareyes.sb_school_events1_nuevo.dtos.UsuarioDTO;
+import es.safareyes.sb_school_events1_nuevo.exception.ReglaNegocioException;
 import es.safareyes.sb_school_events1_nuevo.modelos.Curso;
 import es.safareyes.sb_school_events1_nuevo.modelos.Usuario;
 import es.safareyes.sb_school_events1_nuevo.repositorios.ICurso;
@@ -119,4 +123,40 @@ public class UsuarioServiceImpl implements IUsuarioService {
         }
         usuarioRepository.deleteById(id);
     }
+
+
+    //seguridad
+    public void registrarUsuario(UsuarioDTO dto){
+        if(repository.exitsByEmailEqualsIgnoreCase(dto.email())){
+            throw new ReglaNegocioException("Ya hay un usuario con este gmail registrado...");
+        }
+    }
+
+    UsuarioAplication nuevoUsuario = mapper.toEntity(dto);
+    nuevoUsuario.setPassword(passwordEncoder.encode(dto.password()));
+    nuevoUsuario.setActive(true);
+    nuevoUsuario.setRol(Rol.USUARIO);
+    nuevoUsuario.setFechaAlta(LocalDateTime.now());
+
+    repository.save(nuevoUsuario);
+
+//DTO especifica los datos que se pediran y pondra restricciones basicas como @notblank @email...
+//y los demas metodos que los llamen siempre los usaran para los datos de entrada para llamar a todos
+//los elementos que esten importandose al dto, si quieres registrar haremos un dto con username password y email...
+    public TokenDTO login(LoginDTO dto){
+        UsuarioServiceImpl usuario = repository.findUsuarioByEmail(dto.email());
+        if(usuario != null){
+            //comprobar que las contrasenas coinciden
+            if(passwordEncoder.matches(dto.password(), usuario.getPassword())){
+                String token = jwtService.generar(usuario);
+
+                return new TokenDTO(token);
+            }
+        }
+        //habra un login y un registro, login usara solo el usuario y contrasena, y el registro
+        //usara username contrasena y email y nosotros anadiremos el rol timestamp...
+        //cuando se haga un post para crear un usuario devolvera un token que va ha estar encriptado para
+        //despues meterlo a un conversor que lo pasara a texto legible...
+    }
+
 }
