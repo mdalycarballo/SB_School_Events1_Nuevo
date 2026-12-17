@@ -20,6 +20,22 @@ public class Categoria {
     @Column(name = "color")
     public String color;
 
+    public Integer getId() {
+        return id;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public String getIcono() {
+        return icono;
+    }
+
+    public String getColor() {
+        return color;
+    }
+
     @Override
     public String toString() {
         return "Categoria{id=" + id + ", nombre='" + nombre + "', icono='" + icono + "', color='" + color + "'}";

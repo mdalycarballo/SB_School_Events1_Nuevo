@@ -18,6 +18,14 @@ public class Lugar {
     @Column(name = "aforo_max")
     public Integer aforoMax;
 
+    public Integer getId() {
+        return id;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
     @Override
     public String toString() {
         return "Lugar{id=" + id + ", nombre='" + nombre + "', aforoMax=" + aforoMax + "}";
