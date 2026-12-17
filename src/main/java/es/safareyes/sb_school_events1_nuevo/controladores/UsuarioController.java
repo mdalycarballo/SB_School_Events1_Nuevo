@@ -1,6 +1,5 @@
 package es.safareyes.sb_school_events1_nuevo.controladores;
 
-import es.safareyes.sb_school_events1_nuevo.dtos.UsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.request.ReqUsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.response.ResUsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.servicios.IUsuarioService;
@@ -62,6 +61,7 @@ public class UsuarioController {
 
 
 
+ /* --- APUNTES DE CLASE ---
     @RestController
     @RequestMapping
     @AllArgsConstructor
@@ -76,4 +76,5 @@ public class UsuarioController {
     public TokenDTO login(LoginDTO dto){
 
     }
+    */
 }

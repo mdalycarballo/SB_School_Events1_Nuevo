@@ -2,7 +2,6 @@ package es.safareyes.sb_school_events1_nuevo.servicios.impl;
 
 import es.safareyes.sb_school_events1_nuevo.dtos.LoginDTO;
 import es.safareyes.sb_school_events1_nuevo.dtos.TokenDTO;
-import es.safareyes.sb_school_events1_nuevo.dtos.UsuarioDTO;
 import es.safareyes.sb_school_events1_nuevo.exception.ReglaNegocioException;
 import es.safareyes.sb_school_events1_nuevo.modelos.Curso;
 import es.safareyes.sb_school_events1_nuevo.modelos.Usuario;
@@ -125,6 +124,7 @@ public class UsuarioServiceImpl implements IUsuarioService {
     }
 
 
+    /* --- APUNTES DE CLASE ---
     //seguridad
     public void registrarUsuario(UsuarioDTO dto){
         if(repository.exitsByEmailEqualsIgnoreCase(dto.email())){
@@ -140,9 +140,9 @@ public class UsuarioServiceImpl implements IUsuarioService {
 
     repository.save(nuevoUsuario);
 
-//DTO especifica los datos que se pediran y pondra restricciones basicas como @notblank @email...
-//y los demas metodos que los llamen siempre los usaran para los datos de entrada para llamar a todos
-//los elementos que esten importandose al dto, si quieres registrar haremos un dto con username password y email...
+    //DTO especifica los datos que se pediran y pondra restricciones basicas como @notblank @email...
+    //y los demas metodos que los llamen siempre los usaran para los datos de entrada para llamar a todos
+    //los elementos que esten importandose al dto, si quieres registrar haremos un dto con username password y email...
     public TokenDTO login(LoginDTO dto){
         UsuarioServiceImpl usuario = repository.findUsuarioByEmail(dto.email());
         if(usuario != null){
@@ -158,5 +158,5 @@ public class UsuarioServiceImpl implements IUsuarioService {
         //cuando se haga un post para crear un usuario devolvera un token que va ha estar encriptado para
         //despues meterlo a un conversor que lo pasara a texto legible...
     }
-
+    */
 }

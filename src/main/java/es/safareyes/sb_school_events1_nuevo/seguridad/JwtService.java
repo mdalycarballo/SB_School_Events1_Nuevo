@@ -1,5 +1,6 @@
 package es.safareyes.sb_school_events1_nuevo.seguridad;
 
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
@@ -15,21 +16,24 @@ public class JwtService {
     private final JwtDecoder decodificador;
     private final long minutos;
     private final String emisor;
+
     public JwtService(@Value("${jwt.secreto}") String secreto,
                       @Value("${jwt.minutos}") long minutos,
                       @Value("${jwt.emisor}") String emisor) {
         SecretKey clave = new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        this.codificador = NimbusJwtEncoder.withSecretKey(clave)
-                .algorithm(MacAlgorithm.HS256)
-                .build();
+        this.codificador = new NimbusJwtEncoder(new ImmutableSecret<>(clave));
         this.decodificador = NimbusJwtDecoder.withSecretKey(clave)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         this.minutos = minutos;
         this.emisor = emisor;
     }
+    public Jwt validar(String token) {
+        return decodificador.decode(token);
+    }
 }
 
+/* --- APUNTES DE CLASE ---
 //generar un token con el que se calculara cuanto rato puede estar el usuario dentro de la aplicacion, mediante el rol que tenga...
 public String generar(UsuarioAplicacion usuario) {
     Instant ahora = Instant.now();
@@ -47,4 +51,4 @@ public String generar(UsuarioAplicacion usuario) {
             .build();
     return codificador.encode(JwtEncoderParameters.from(contenido)).getTokenValue();
 }
-//no se porque da error...
+*/

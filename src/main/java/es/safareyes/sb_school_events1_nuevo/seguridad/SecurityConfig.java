@@ -29,7 +29,7 @@ public class SecurityConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-
+/*
     @Bean                                       //Creo que esto esta mal... el UsuarioServiceImpl...
     AuthenticationManager authenticationManager(UsuarioServiceImpl detallesService,
                                                 PasswordEncoder passwordEncoder) {
@@ -54,4 +54,5 @@ public class SecurityConfig {
                         UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
+*/
 }

@@ -1,6 +1,7 @@
+/*
 package es.safareyes.sb_school_events1_nuevo.seguridad;
 
-import io.jsonwebtoken.Jwt;
+import org.springframework.security.oauth2.jwt.Jwt;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -48,3 +49,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         cadena.doFilter(peticion, respuesta);
     }
 }
+*/
